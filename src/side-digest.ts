@@ -6,18 +6,22 @@ const HELP = `side-digest.ts — rank the side-hustle crawl cache, print a diges
 Reads <dir>/raw/search/*.json only. No network, no writes.
 
 Usage:
-  bun run src/side-digest.ts <dataDir> [options]
+  bun run src/side-digest.ts --profile side --top 40
+  bun run src/side-digest.ts [dataDir] [options]     ad-hoc dir instead of the profile tree
 
-Arguments:
-  [dataDir]         optional ad-hoc crawl dir (with raw/search/ inside). Only used when
-                   --profile is absent; omitted: the --profile (or default) data tree
-  <dataDir> --term 副业          only topics whose title contains this term
-  <dataDir> --min-hits 2         only topics hit by at least N distinct terms (default 1)
-  <dataDir> --recent 2026-06-01  only topics created after this date
-  <dataDir> --top 30             how many topics to print (default 30)
+Options:
+  --profile NAME   data profile to use (default jobs; lives in data/profiles/<name>/).
+                   Always wins over a positional dataDir.
+  [dataDir]        optional ad-hoc crawl dir (with raw/search/ inside). Only used when
+                   --profile is absent; omitted: the profile (or default) data tree.
+  --term 副业       only topics whose title contains this term
+  --min-hits 2     only topics hit by at least N distinct terms (default 1)
+  --recent 2026-06-01  only topics created after this date
+  --top 30         how many topics to print (default 30)
 
-Ranks by: distinct-term hits ×2 + reply count, so cross-term hits and active discussions win.
-  <dataDir> -h | --help          this text
+Ranks by: title-term hit ×10 + cross-term hits ×2 + log2(1 + replies), so topics titled
+with the term, hit by many terms, and actively discussed win.
+  -h | --help      this text
 
 Exit codes: 0 ok · 1 dataDir missing or no search cache · 2 bad usage
 `;

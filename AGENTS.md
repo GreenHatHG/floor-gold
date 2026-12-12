@@ -5,8 +5,10 @@ rules plus the step-by-step operating procedure the agent follows every run.
 
 ## What this project is
 
-linux.do job-search scripts. TypeScript under `src/`, run directly with Bun — no build step.
+linux.do search engine. TypeScript under `src/`, run directly with Bun — no build step.
 `tsc` type checks only. All judging is left to the agent; the scripts only move data around.
+The code is the fixed base: one engine, many search paths. A path = a **profile** (its data
+tree) + a **skill** (its task knowledge for the agent).
 
 ## Commands
 
@@ -30,14 +32,22 @@ linux.do job-search scripts. TypeScript under `src/`, run directly with Bun — 
 - Keep exit-code semantics: 0 ok · 1 recoverable failure (Cloudflare, fetch failed) · 2 bad usage.
   Cache and idempotence are invariants: reruns must never refetch or re-derive finished work.
 
-## Operating procedure (the daily loop, in order)
+## Profiles and skills
 
-The agent never picks keywords, flags, or URLs — terms live in `data/terms.txt` (one per
-line, `#` comments; missing file → exit 2). There are exactly two entry points:
+A **profile** is one data tree under `data/profiles/<name>/` (terms.txt, raw cache,
+watermark, index.jsonl, notes.jsonl) — two profiles never touch each other's files. Every
+entry script takes `--profile <name>`; default `jobs`. Adding a search path = add a
+profile dir with a terms.txt + a skill; zero code changes.
+
+A **skill** in `.agents/skills/<name>/SKILL.md` holds the task knowledge for one path —
+terms, commands, judging rules. Load the matching skill before working on a path; the
+agent never invents keywords or judging criteria ad hoc. Current skills:
+`job-search` (profile jobs), `side-hustle` (profile side).
 
 ```bash
 bun run src/crawl.ts bootstrap   # first ever run, or weeks behind: full history, loop until drained
 bun run src/crawl.ts daily       # every day after: watermark week to now, loop until drained
+bun run src/crawl.ts daily --profile side   # same loop, another data tree
 ```
 
 1. **Check the session first.** Fetching needs a `playwright-cli` session named `chrome`
@@ -76,35 +86,10 @@ bun run src/crawl.ts daily       # every day after: watermark week to now, loop 
    evidence may exist — run `catchup.ts` before judging, then `digest --new` after
    `mark.ts --upto` to see only what you have not read. Append-only, last line wins.
    Watch crawl stderr for `WARNING ... filled all 10 search
-   pages` — a term that saturates windows needs narrowing in `data/terms.txt`.
+   pages` — a term that saturates windows needs narrowing in the profile's terms.txt.
 
-### Judging criteria: human-culture first (the user's standing requirement)
-
-The user's #1 filter is companies that **把人当人** (treat people like humans) — NOT salary,
-NOT prestige. The user has been gap-ed for a long time; a humane first job back matters more
-than compensation. When judging job postings:
-
-- **Positive signals** (evidence in posts/replies, cite post numbers in the note): public
-  retention data ("入职X人X人在岗"), "不会裁人" written into the JD, explicit overtime pay,
-  no-algorithm-interview promises ("不考手撕"), OP answering salary questions directly,
-  OP helping candidates track progress, transparent company name + salary in the JD.
-- **Red flags**: OP calls the job "牛马岗" even jokingly; same role reposted with LOWER pay;
-  "一周上手" style no-training expectations; salary range absurdly wide (40–100K);
-  JD is only an image + personal WeChat; OP dodges the company name or salary question;
-  commenters identify the "外企" as 外包 (outsourcing body shop); reply silence after direct
-  salary questions is itself a signal.
-- **Verdict values** for `index.jsonl` notes: `人味强 / 中性 / 人味弱 / 信号不足`, plus
-  `避开` for red-flag ones. The verdict judges hiring signals only — whether you have read
-  all floors is `read_upto` vs the topic's highest floor (`pending.ts` prints those as
-  "reading in progress"); never use a verdict to mean "not fully fetched yet". One line of
-  evidence in every note, e.g. `org:公开留存6人4人在岗`. Single-source claims get `未验证` appended.
-- **City exclusion (user's standing requirement)**: the user will NOT consider jobs in
-  北京 / 上海 / 深圳 / 广州. Any posting based in one of these four cities gets verdict
-  `避开`, regardless of how strong its human-culture signals are. Remote jobs are always
-  acceptable (note the base city only for reference). City ambiguity (e.g. "可北京驻场/远程")
-  stays judgeable if a non-excluded option exists — note the constraint.
-- A first `/t/<id>.json` covers only the first ~20 floors; `catchup.ts` pulls the rest.
-  Remaining holes after a drained catch-up are deleted posts — say so in the note rather than guessing.
+Judging criteria (verdict vocabulary, positive signals, red flags, standing exclusions) live
+in the matching skill, not here — the engine judges nothing.
 
 4. **One-off gap checks** (not part of the daily loop):
 
@@ -127,7 +112,7 @@ returns a full 50 queues its next page by itself, up to page 10; page 1 missing 
 
 - **`page=1` is the first page**, same as no `page`. Paging starts at 2; starting at 1 fetches everything twice.
 - **The server rejects search `page > 10`** with a 400 (`page parameter must not be greater than 10`). This is why the grid is weekly, not monthly — 内推 in Oct 2026 filled 10 full pages (500 hits) in one month, and everything past page 10 was silently unreachable. Monthly looked cheaper (1–2 requests vs 4–5 per month) but cheap is worthless when it loses data.
-- **A window that fills 10 pages is saturated**: hits past 500 per window are invisible to search. `search.ts` and `crawl.ts` print a WARNING with the window name. React by narrowing the term in `data/terms.txt`, not by retrying.
+- **A window that fills 10 pages is saturated**: hits past 500 per window are invisible to search. `search.ts` and `crawl.ts` print a WARNING with the window name. React by narrowing the term in the profile terms.txt, not by retrying.
 - **`posts_count` lies**: with deleted posts you get `posts_count=44` but `highest_post_number=45`. Only the latter can answer "any new replies?".
 - **Do not add `order:latest`**. Measured: `内推` normally returns 39 hits, with `order:latest` only 1. It re-sorts by recency and weak matches push out real hits.
 - **Chinese keywords vary a lot in quality.** `招聘`: 35 of 50 results really contain the word. `内推`: 1 of 50, because the tokenizer also counts `推`. `search.ts` prints this ratio per term on stderr; below half, switch the word or add a `#非我莫属` category filter.
@@ -136,17 +121,19 @@ returns a full 50 queues its next page by itself, up to page 10; page 1 missing 
 - **A 429 here is Cloudflare's challenge page** — HTML, no `retry-after`, not a polite Discourse rate limit. Retrying while it watches only makes it worse: one 429/403 stops the whole batch, unfetched URLs go to `data/todo.txt`.
 - **A 400 is the opposite of a 429**: it will never succeed by waiting. Fix the query (usually page > 10 or a bad parameter).
 - **`Execution context was destroyed, most likely because of a navigation`** from playwright-cli is just the tab navigating under the eval. Standard reaction: wait, rerun the same command.
-- **A 200 is not proof a post exists.** The shape check in fetch-core guards `data/notes.jsonl`, so an error body can never be remembered as "post deleted".
+- **A 200 is not proof a post exists.** The shape check in fetch-core guards the profile's `notes.jsonl`, so an error body can never be remembered as "post deleted".
 - **The post number table is only valid at that height.** The tail is re-asked every time against the server's current highest post number, or replies landing after a deleted post would stay invisible.
 
 ## Data contracts
 
-- `data/terms.txt`: one term per line, `#` comments. Only `crawl.ts` reads it.
-- `data/search-state.json`: the `--new` watermark. Advance only after a round with 0 failures.
-- `data/raw/<kind>/<id>-<key>.json`: the same URL always lands in the same file name
+All under `data/profiles/<profile>/`:
+
+- `terms.txt`: one term per line, `#` comments. Only `crawl.ts` reads it.
+- `search-state.json`: the `--new` watermark. `daily` advances it only after a round with 0 failures.
+- `raw/<kind>/<id>-<key>.json`: the same URL always lands in the same file name
   (naming rule in `src/lib/naming.ts`). Topic files merge, never replace; writes are atomic.
-- `data/index.jsonl`: one judgement per line, last line wins, append-only.
-- `data/notes.jsonl`: machine bookkeeping, appended only; a stale ids table may be deleted
+- `index.jsonl`: one judgement per line, last line wins, append-only.
+- `notes.jsonl`: machine bookkeeping, appended only; a stale ids table may be deleted
   so the next run re-asks the server.
 
 ## Git

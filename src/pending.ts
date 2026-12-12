@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// Compare data/raw/ with what the server reports, print only the gaps. Never hits the network.
+// Compare the profile raw cache with what the server reports, print only the gaps. Never hits the network.
 // The contract is HELP (-h / --help), not this comment.
-const HELP = `pending.ts — diff data/raw/ against what the server reports, print only the gaps.
+const HELP = `pending.ts — diff the profile raw cache against what the server reports, print only the gaps.
 
 Never talks to the network. Topic files remember their own highest post number; the search
 and list files we already fetched say what the server thinks. This prints the difference.
@@ -12,6 +12,7 @@ Usage:
   bun run src/pending.ts --urls --include-new    also queue threads you never opened
 
 Options:
+  --profile NAME  data profile to use (default jobs; lives in data/profiles/<name>/)
   --urls          print URLs only, for a file:
                     bun run src/pending.ts --urls > urls.txt && bun run src/fetch.ts --file urls.txt
   --include-new   include threads from a feed that were never opened (off by default)
@@ -24,7 +25,7 @@ Summary marks:
   (waiting on post id table) the id table must come back first; those posts are fetched on the next run
   updated-topic lines also show [posted YYYY-MM-DD] (recorded via mark.ts --pub) and [verdict] when known
 
-Reads data/raw/{topic,search,list,tag,site}/*.json, data/raw/ids/*.json (the post number
+Reads raw/{topic,search,list,tag,site}/*.json, raw/ids/*.json of the active profile (the post number
 tables that say which holes are already explained), data/index.jsonl (one judgement per
 line, the last line wins) and data/notes.jsonl (bookkeeping, see README).
 Writes data/notes.jsonl only, plus one delete: a stale ids table is removed so the next run
@@ -41,7 +42,11 @@ import { flagOf, numOf, parseOrExit, showHelp } from "./lib/cli";
 
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) showHelp(HELP);
-const { opts } = parseOrExit(argv, { urls: "flag", "include-new": "flag", top: "value" }, "pending.ts");
+const { opts } = parseOrExit(
+	argv,
+	{ urls: "flag", "include-new": "flag", top: "value", profile: "value" },
+	"pending.ts",
+);
 
 // ---- main: scan, diff, print ----
 const urlsOnly = flagOf(opts, "urls");

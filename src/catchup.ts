@@ -10,7 +10,7 @@ twice — rerun the same command after a failure.
 Usage:
   bun run src/catchup.ts <topic_id>
 
-Options: none. A bare -- ends options. Unknown options are errors.
+Options: --profile NAME picks the data profile (default jobs). Unknown options are errors.
 
 It never writes verdicts or read cursors — recording what you read is mark.ts's job.
 
@@ -26,11 +26,25 @@ if (argv.includes("--help") || argv.includes("-h")) {
 	console.log(HELP);
 	process.exit(0);
 }
-if (argv.length !== 1 || argv[0] === "--") {
-	console.error("usage: bun run src/catchup.ts <topic_id>");
+// --profile is consumed by paths.ts at module init; drop it (and its value) here so the
+// arg count below stays honest. Anything else unknown stays an error, same as before.
+const args = argv.filter((a) => a !== "--");
+const pi = args.indexOf("--profile");
+if (pi > -1) {
+	args.splice(pi, 2);
+} else {
+	const eq = args.findIndex((a) => a.startsWith("--profile="));
+	if (eq > -1) args.splice(eq, 1);
+}
+if (args.some((a) => a.startsWith("--"))) {
+	console.error(`unknown option: ${args.find((a) => a.startsWith("--"))}`);
 	process.exit(2);
 }
-const id = Number(argv[0].replace(/\D/g, ""));
+if (args.length !== 1) {
+	console.error("usage: bun run src/catchup.ts <topic_id> [--profile NAME]");
+	process.exit(2);
+}
+const id = Number(String(args[0]).replace(/\D/g, ""));
 if (!id) {
 	console.error(`not a topic id: ${argv[0]}`);
 	process.exit(2);

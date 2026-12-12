@@ -13,6 +13,7 @@ Usage:
   bun run src/digest.ts 2881282 --full 43    the full text of post 43 only
 
 Options:
+  --profile N  data profile to use (default jobs; lives in data/profiles/<name>/)
   --new        only posts after your read_upto cursor in data/index.jsonl
   --from N     start at post number N (default 0)
   --chars 200  chars per post, min 20 (default 200)
@@ -40,7 +41,11 @@ import type { TopicDoc } from "./lib/types";
 
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) showHelp(HELP);
-const { opts, args } = parseOrExit(argv, { new: "flag", from: "value", chars: "value", full: "value" }, "digest.ts");
+const { opts, args } = parseOrExit(
+	argv,
+	{ new: "flag", from: "value", chars: "value", full: "value", profile: "value" },
+	"digest.ts",
+);
 
 // ---- main ----
 const target = args[0];

@@ -15,7 +15,8 @@ Arguments:
                  Weak keyword? add a category word: bun run src/search.ts "内推 #非我莫属"
 
 Options:
-  --new          from the week of the watermark in data/search-state.json
+  --profile NAME data profile to use (default jobs; lives in data/profiles/<name>/)
+  --new          from the week of the watermark in the profile search-state.json
                  (no file yet: last week) up to the current week
   --since DATE   start week, snapped down to the grid (default 2023-01-01)
   --until DATE   end week (default: today)
@@ -49,7 +50,11 @@ import { FatalError } from "./lib/fatal";
 
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) showHelp(HELP);
-const { opts, args: terms } = parseOrExit(argv, { new: "flag", since: "value", until: "value" }, "search.ts");
+const { opts, args: terms } = parseOrExit(
+	argv,
+	{ new: "flag", since: "value", until: "value", profile: "value" },
+	"search.ts",
+);
 
 if (!terms.length) showUsage(HELP, "search.ts");
 if (opts.new && (opts.since !== undefined || opts.until !== undefined)) {
@@ -94,7 +99,9 @@ try {
 	}
 	if (opts.new) {
 		console.error("update the watermark after a successful fetch (copy-paste to run):");
-		console.error(`  echo '{"last_new":"${r.now.toISOString().slice(0, 10)}"}' > data/search-state.json`);
+		console.error(
+			`  echo '{"last_new":"${r.now.toISOString().slice(0, 10)}"}' > data/profiles/<profile>/search-state.json`,
+		);
 	}
 	console.error(`write: bun run src/search.ts ... > urls.txt && bun run src/fetch.ts --file urls.txt`);
 	console.log(r.urls.join("\n"));

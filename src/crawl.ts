@@ -4,7 +4,8 @@
 const HELP = `crawl.ts — the only commands the AI needs. Everything else is plumbing.
 
 Usage:
-  bun run src/crawl.ts bootstrap    full history, all terms in data/terms.txt, loop until drained
+  bun run src/crawl.ts bootstrap    full history, all terms in the profile's terms.txt, loop until drained
+  ... --profile side                 pick the data profile (default jobs; lives in data/profiles/<name>/)
   bun run src/crawl.ts daily        from the watermark week to now, loop until drained,
                                     auto-advance the watermark only when 0 urls failed
   ... --wait-for-done              any command + prints "crawl-done <exit>" to stdout right
@@ -35,10 +36,12 @@ if (argv.includes("-h") || argv.includes("--help")) showHelp(HELP);
 let cmd = "";
 let waitForDone = false;
 {
-	const { opts, args } = parseOrExit(argv, { "wait-for-done": "flag" }, "crawl.ts");
+	const { opts, args } = parseOrExit(argv, { "wait-for-done": "flag", profile: "value" }, "crawl.ts");
 	waitForDone = !!opts["wait-for-done"];
 	if (opts.since !== undefined || opts.until !== undefined || opts.file || opts.new) {
-		console.error("crawl.ts takes no options except --wait-for-done. Terms live in data/terms.txt.");
+		console.error(
+			"crawl.ts takes no options except --wait-for-done and --profile. Terms live in the profile's terms.txt.",
+		);
 		process.exit(2);
 	}
 	if (args.length !== 1 || !"bootstrap daily".split(" ").includes(args[0])) {

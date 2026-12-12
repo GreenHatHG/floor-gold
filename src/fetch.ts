@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// CLI over core/fetch-core.ts. Fetch linux.do JSON through your logged-in Chrome, save under data/raw/.
+// CLI over core/fetch-core.ts. Fetch linux.do JSON through your logged-in Chrome, save under the profile raw cache.
 // It judges nothing. Picking what to fetch is the agent's job.
 // The contract is HELP (-h / --help), not this comment.
 const HELP = `fetch.ts — fetch linux.do JSON through your logged-in Chrome, save under data/raw/.
@@ -12,6 +12,7 @@ Usage:
   bun run src/fetch.ts --batch 10 --rate 2/4000
 
 Options:
+  --profile NAME    data profile to use (default jobs; lives in data/profiles/<name>/)
   --file FILE       read one URL per line; blank lines and # comments are skipped
   --batch 20        URLs per playwright-cli call (default 20)
   --rate 2/10000    2 requests per 10000 ms (default). Only raise it with proof.
@@ -37,7 +38,7 @@ const rawArgs = process.argv.slice(2);
 if (rawArgs.includes("--help") || rawArgs.includes("-h")) showHelp(HELP);
 const { opts, args } = parseOrExit(
 	rawArgs,
-	{ file: "value", batch: "value", conc: "value", rate: "value", session: "value" },
+	{ file: "value", batch: "value", conc: "value", rate: "value", session: "value", profile: "value" },
 	"fetch.ts",
 );
 

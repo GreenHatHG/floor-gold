@@ -68,14 +68,19 @@ console.error(`terms: ${terms.join(" ")}`);
 // standalone and the queue is inspectable between rounds.
 const plan = async (
 	mode: "full" | "new",
+	skip: Set<string>,
 ): Promise<{ empty: boolean; urls: string[]; failed: boolean; saturated: string[] }> => {
 	try {
 		const r = search(terms, mode === "new" ? { mode: "new" } : { mode: "full" });
-		fs.writeFileSync(URLS_FILE, r.urls.join("\n") + (r.urls.length ? "\n" : ""));
-		if (!r.urls.length) return { empty: true, urls: [], failed: false, saturated: r.stats.saturated };
-		console.error(`[crawl] ${r.stats.queued} urls queued, ${r.stats.cached} pages cached`);
+		const fresh = r.urls.filter((u) => !skip.has(u));
+		if (fresh.length !== r.urls.length) {
+			console.error(`[crawl] ${r.urls.length - fresh.length} search page(s) already fetched this run, skipped`);
+		}
+		fs.writeFileSync(URLS_FILE, fresh.join("\n") + (fresh.length ? "\n" : ""));
+		if (!fresh.length) return { empty: true, urls: [], failed: false, saturated: r.stats.saturated };
+		console.error(`[crawl] ${fresh.length} urls queued, ${r.stats.cached} pages cached`);
 		// slowed 2026-11: 2/3000 tripped Cloudflare 429 repeatedly; slow is fine, blocks are not
-		const report = await fetchAll(r.urls, {
+		const report = await fetchAll(fresh, {
 			session: "chrome",
 			batch: 20,
 			conc: 1,
@@ -83,9 +88,11 @@ const plan = async (
 			rateWindow: 10000,
 			onProgress: (line) => console.error(line),
 		});
+		const todo = new Set(report.todo);
+		for (const u of fresh) if (!todo.has(u)) skip.add(u);
 		console.log(`\n${report.ok} ok, ${report.failed} failed, ${report.total} urls, ${report.seconds}s -> data/raw/`);
 		if (report.todo.length) console.log(`${report.todo.length} failed to fetch, written to data/todo.txt`);
-		return { empty: false, urls: r.urls, failed: report.failed > 0, saturated: r.stats.saturated };
+		return { empty: false, urls: fresh, failed: report.failed > 0, saturated: r.stats.saturated };
 	} catch (e) {
 		if (e instanceof FatalError) {
 			console.error(`\n[crawl] ${e.message}`);
@@ -116,12 +123,15 @@ const advanceWatermark = (): void => {
 // search always re-queues the live window's page 1 (the window grows), so the queue never
 // reads as 0. Steady state instead: same URL set as the previous round means only that
 // unavoidable re-fetch is left — stop.
+// Within ONE run a search page is fetched at most once: round after round re-asking the same
+// live-window URLs is the burst that trips both Cloudflare and the server's search kill-switch.
+const fetched = new Set<string>();
 let prev: string | null = null;
 let rounds = 0;
 for (;;) {
 	rounds++;
 	console.error(`\n=== crawl ${cmd} round ${rounds} ===`);
-	const r = await plan(cmd === "bootstrap" ? "full" : "new");
+	const r = await plan(cmd === "bootstrap" ? "full" : "new", fetched);
 	if (r.failed) {
 		console.error(
 			"\n[crawl] fetch did not fully succeed (likely Cloudflare). Wait a few minutes, then rerun the same command.",

@@ -121,7 +121,8 @@ returns a full 50 queues its next page by itself, up to page 10; page 1 missing 
 - **A 429 here is Cloudflare's challenge page** — HTML, no `retry-after`, not a polite Discourse rate limit. Retrying while it watches only makes it worse: one 429/403 stops the whole batch, unfetched URLs go to `data/todo.txt`.
 - **A 400 is the opposite of a 429**: it will never succeed by waiting. Fix the query (usually page > 10 or a bad parameter).
 - **`Execution context was destroyed, most likely because of a navigation`** from playwright-cli is just the tab navigating under the eval. Standard reaction: wait, rerun the same command.
-- **A 200 is not proof a post exists.** The shape check in fetch-core guards the profile's `notes.jsonl`, so an error body can never be remembered as "post deleted".
+- **A 200 is not proof a post exists.** The shape check in fetch-core guards the profile's `notes.jsonl`, so an error body can never be remembered as "post deleted". And a 200 is not proof a search window is empty either: while the site has search switched off (`grouped_search_result.error` = "网站负载过大，搜索被禁用"), `/search.json` returns 200 with `posts: []`. fetch-core counts that as failed and never writes it; search-core reads such a stale file as missing so the window is re-asked. 20 cached windows were poisoned this way before the 2026-12-13 fix.
+- **The same search page is fetched once per `crawl` run.** Round-after-round re-asking the live window was the burst that tripped Cloudflare and the server's search kill-switch; the live window is still re-fetched on the next day's run.
 - **The post number table is only valid at that height.** The tail is re-asked every time against the server's current highest post number, or replies landing after a deleted post would stay invisible.
 
 ## Data contracts

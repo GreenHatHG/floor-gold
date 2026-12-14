@@ -8,6 +8,7 @@ import path from "node:path";
 import { FatalError } from "../lib/fatal";
 import { safe, searchFile } from "../lib/naming";
 import { NOTES, RAW, TODO_FILE } from "../lib/paths";
+import { searchDisabled } from "../lib/throttle";
 import type { NoteRow, TopicDoc, TopicPost } from "../lib/types";
 import type { PageResult } from "./page-fetch";
 import { pageFetch } from "./page-fetch";
@@ -203,6 +204,18 @@ export async function fetchAll(urlsIn: string[], o: FetchOptions): Promise<Fetch
 				notDone.push(r.url);
 				say(`FAIL !json  ${r.url}  (${human(r.bytes || 0)} of non-JSON, maybe logged out or challenged)`);
 				continue;
+			}
+
+			// A 200 is not proof that the window is empty: while the site has search switched off,
+			// /search.json answers 200 with an error string and no posts. Never cache that as "no results".
+			if (dest.kind === "search") {
+				const why = searchDisabled(doc);
+				if (why) {
+					badCount++;
+					notDone.push(r.url);
+					say(`FAIL srch  ${r.url}  (server disabled search: ${why})`);
+					continue;
+				}
 			}
 
 			if (dest.merge && fs.existsSync(abs)) {

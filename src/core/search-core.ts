@@ -5,6 +5,7 @@ import path from "node:path";
 import { FatalError } from "../lib/fatal";
 import { searchFile } from "../lib/naming";
 import { RAW, STATE } from "../lib/paths";
+import { searchDisabled } from "../lib/throttle";
 import type { FeedDoc, FeedTopic } from "../lib/types";
 
 const PAGE_CAP = 50; // API hard limit per page; a shorter page is the last page
@@ -59,11 +60,16 @@ export interface SearchResult {
 }
 
 const readTopics = (q: string, page: number | null): FeedTopic[] | null => {
+	const d = readSearchPage(q, page);
+	// a window cached while search was site-disabled is not evidence of an empty window
+	return d && !searchDisabled(d) ? d.topics || [] : null;
+};
+
+const readSearchPage = (q: string, page: number | null): FeedDoc | null => {
 	const f = path.join(RAW, searchFile(q, page));
 	if (!fs.existsSync(f)) return null;
 	try {
-		const d = JSON.parse(fs.readFileSync(f, "utf8")) as FeedDoc;
-		return d?.topics || [];
+		return JSON.parse(fs.readFileSync(f, "utf8")) as FeedDoc;
 	} catch {
 		return null;
 	}
@@ -84,13 +90,8 @@ const scoreWindow = (word: string, q: string): { hit: number; total: number } | 
 	let total = 0;
 	let pages = 0;
 	for (let p = 1; p <= PAGE_MAX; p++) {
-		let doc: (FeedDoc & { posts?: SearchPost[] }) | null = null;
-		try {
-			doc = JSON.parse(fs.readFileSync(path.join(RAW, searchFile(q, p === 1 ? null : p)), "utf8"));
-		} catch {
-			doc = null;
-		}
-		if (!doc || !Array.isArray(doc.posts)) break;
+		const doc = readSearchPage(q, p === 1 ? null : p) as (FeedDoc & { posts?: SearchPost[] }) | null;
+		if (!doc || searchDisabled(doc) || !Array.isArray(doc.posts)) break;
 		const topics = new Map<number, FeedTopic>();
 		for (const t of doc.topics ?? []) topics.set(t.id, t);
 		for (const post of doc.posts) {

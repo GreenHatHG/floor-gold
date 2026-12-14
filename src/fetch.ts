@@ -27,6 +27,10 @@ corrupt old file, which is overwritten after a warning.
 Exit codes: 0 all saved · 1 some failed, see data/todo.txt · 2 bad arguments
 
 429/403 is Cloudflare, not a rate limit. Wait a few minutes, rerun the same command.
+
+A 200 is not proof of data. While linux.do has search switched off, /search.json answers 200
+with an error string and no posts. That counts as failed and is never written to the cache,
+so a throttled week is re-asked instead of being remembered as empty forever.
 `;
 
 import fs from "node:fs";
@@ -73,7 +77,7 @@ try {
 	const report = await fetchAll(urls, {
 		session: optOf(opts, "session", "chrome"),
 		batch: numOf(opts, "batch", 20, 1),
-		conc: numOf(opts, "conc", 2, 1),
+		conc: numOf(opts, "conc", 1, 1),
 		rateN,
 		rateWindow,
 		// stream per-url results as they happen; a slow batch must not look hung
